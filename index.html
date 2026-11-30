@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LembraVet</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f7a5a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root { --verde:#1f7a5a; --verde2:#e7f4ee; --cinza:#666; --borda:#d9d9d9; --vermelho:#b3261e; --amarelo:#8a6d00; --fundo:#f6f7f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background:var(--fundo); color:#1b1b1b; font-size:16px; }
+  header { background:var(--verde); color:#fff; padding:14px 16px; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { margin:0; font-size:20px; font-weight:700; letter-spacing:.2px; }
+  header small { opacity:.85; font-size:12px; }
+  main { padding:14px 14px 90px; max-width:560px; margin:0 auto; }
+  nav { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--borda); display:flex; }
+  nav button { flex:1; border:0; background:none; padding:10px 4px 12px; font-size:13px; color:var(--cinza); }
+  nav button.ativo { color:var(--verde); font-weight:700; }
+  nav button span { display:block; font-size:20px; }
+  h2 { font-size:17px; margin:6px 0 10px; }
+  h3 { font-size:14px; color:var(--cinza); margin:16px 0 6px; text-transform:uppercase; letter-spacing:.4px; }
+  .card { background:#fff; border:1px solid var(--borda); border-radius:12px; padding:12px 14px; margin-bottom:10px; }
+  .card .t { font-weight:700; font-size:16px; }
+  .card .s { color:var(--cinza); font-size:14px; margin-top:2px; }
+  .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; background:var(--verde2); color:var(--verde); margin-top:6px; }
+  .tag.atrasado { background:#fde8e6; color:var(--vermelho); }
+  .tag.breve { background:#fff4d6; color:var(--amarelo); }
+  .acoes { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .b { display:inline-block; border:0; border-radius:10px; padding:10px 14px; font:inherit; font-size:14px; font-weight:600; cursor:pointer; text-decoration:none; }
+  .b.zap { background:#25d366; color:#fff; }
+  .b.ok { background:var(--verde2); color:var(--verde); }
+  .b.principal { background:var(--verde); color:#fff; width:100%; padding:14px; font-size:16px; margin-top:6px; }
+  .b.leve { background:#eee; color:#333; }
+  label { display:block; font-size:13px; color:var(--cinza); margin:12px 0 4px; }
+  input, select, textarea { width:100%; padding:12px; font-size:16px; border:1px solid var(--borda); border-radius:10px; background:#fff; }
+  .linha { display:flex; gap:10px; } .linha > * { flex:1; }
+  .vazio { text-align:center; color:var(--cinza); padding:30px 10px; }
+  .topo { display:flex; justify-content:space-between; align-items:center; }
+  .num { font-size:28px; font-weight:800; color:var(--verde); }
+  .resumo { display:flex; gap:10px; margin-bottom:12px; }
+  .resumo .card { flex:1; text-align:center; margin:0; padding:10px; }
+  .resumo .card .s { font-size:12px; }
+  .resumo .card.vermelho .num { color:var(--vermelho); }
+  .resumo .card.amarelo .num { color:var(--amarelo); }
+  .rodape { font-size:12px; color:var(--cinza); text-align:center; margin-top:20px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>LembraVet</h1><small>vacinas e retornos em dia</small></div>
+  <div id="hoje" style="font-size:13px"></div>
+</header>
+<main id="tela"></main>
+<nav>
+  <button data-tela="venc"><span>🔔</span>Vencimentos</button>
+  <button data-tela="animais"><span>🐾</span>Animais</button>
+  <button data-tela="atend"><span>➕</span>Atendimento</button>
+  <button data-tela="mais"><span>⋯</span>Mais</button>
+</nav>
+<script>
+// ---------- dados (localStorage) ----------
+const K = 'lembravet';
+let db = JSON.parse(localStorage.getItem(K) || 'null') || { animais: [], atendimentos: [] };
+const salvar = () => localStorage.setItem(K, JSON.stringify(db));
+const id = () => Math.random().toString(36).slice(2, 9);
+const hoje = () => new Date().toISOString().slice(0, 10);
+const dias = (iso) => Math.round((new Date(iso + 'T00:00') - new Date(hoje() + 'T00:00')) / 864e5);
+const fmt = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+const TIPOS = ['Vacina', 'Vermífugo', 'Antipulgas', 'Consulta', 'Retorno', 'Exame'];
+const INTERVALO = { 'Vacina': 365, 'Vermífugo': 90, 'Antipulgas': 30, 'Consulta': 0, 'Retorno': 0, 'Exame': 0 };
+
+// dados de demonstração (para telas de exemplo): abrir com ?demo=1
+if (location.search.includes('demo=1')) {
+  const d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  db = { animais: [
+    { id: 'a1', nome: 'Thor', especie: 'Cão', raca: 'Golden', tutor: 'Mariana Costa', telefone: '43999990001', obs: '' },
+    { id: 'a2', nome: 'Mel', especie: 'Gata', raca: 'SRD', tutor: 'João Pereira', telefone: '43999990002', obs: 'Medo de carro' },
+    { id: 'a3', nome: 'Bolt', especie: 'Cão', raca: 'Border Collie', tutor: 'Ana Lima', telefone: '43999990003', obs: '' },
+    { id: 'a4', nome: 'Nina', especie: 'Cadela', raca: 'Shih-tzu', tutor: 'Carlos Souza', telefone: '43999990004', obs: '' },
+  ], atendimentos: [
+    { id: 't1', animalId: 'a1', data: d(-370), tipo: 'Vacina', detalhe: 'V10 reforço', proxima: d(-5), obs: '' },
+    { id: 't2', animalId: 'a2', data: d(-88), tipo: 'Vermífugo', detalhe: '', proxima: d(2), obs: '' },
+    { id: 't3', animalId: 'a3', data: d(-10), tipo: 'Consulta', detalhe: 'Otite', proxima: d(4), obs: 'Retorno para reavaliar' },
+    { id: 't4', animalId: 'a4', data: d(-340), tipo: 'Vacina', detalhe: 'Antirrábica', proxima: d(25), obs: '' },
+    { id: 't5', animalId: 'a1', data: d(-20), tipo: 'Antipulgas', detalhe: '', proxima: d(10), obs: '' },
+  ] };
+}
+
+// ---------- navegação ----------
+let tela = new URLSearchParams(location.search).get('tela') || 'venc', editando = null, pre = {};
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { tela = b.dataset.tela; editando = null; pre = {}; render(); });
+document.getElementById('hoje').textContent = fmt(hoje());
+
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.tela === tela));
+  const el = document.getElementById('tela');
+  el.innerHTML = { venc: telaVenc, animais: telaAnimais, atend: telaAtend, mais: telaMais }[tela]();
+  window.scrollTo(0, 0);
+}
+
+// ---------- vencimentos ----------
+function pendencias() {
+  // a última data prevista de cada animal+tipo que ainda não foi "feita"
+  const ult = {};
+  db.atendimentos.filter(a => a.proxima).forEach(a => {
+    const k = a.animalId + '|' + a.tipo;
+    if (!ult[k] || a.data > ult[k].data) ult[k] = a;
+  });
+  return Object.values(ult).filter(a => !a.feito).map(a => ({ ...a, animal: db.animais.find(x => x.id === a.animalId), d: dias(a.proxima) }))
+    .filter(a => a.animal).sort((x, y) => x.d - y.d);
+}
+function msgZap(p) {
+  const nome = p.animal.tutor.split(' ')[0];
+  const quando = p.d < 0 ? 'venceu em ' + fmt(p.proxima) : p.d === 0 ? 'vence hoje' : 'vence em ' + fmt(p.proxima);
+  return `Olá, ${nome}! Aqui é a Dra. Rochelle. ${p.tipo === 'Retorno' || p.tipo === 'Consulta' ? 'O retorno' : 'O(a) ' + p.tipo.toLowerCase()} do(a) ${p.animal.nome} ${quando}. Quer marcar? Me diga o melhor dia e horário.`;
+}
+function linkZap(p) { return 'https://wa.me/55' + p.animal.telefone.replace(/\D/g, '') + '?text=' + encodeURIComponent(msgZap(p)); }
+function telaVenc() {
+  const ps = pendencias();
+  const atras = ps.filter(p => p.d < 0), breve = ps.filter(p => p.d >= 0 && p.d <= 7), mes = ps.filter(p => p.d > 7 && p.d <= 30);
+  const bloco = (titulo, lista, cls) => lista.length ? `<h3>${titulo}</h3>` + lista.map(p => `
+    <div class="card">
+      <div class="t">${p.animal.nome} <span style="font-weight:400;color:var(--cinza)">(${p.animal.especie})</span></div>
+      <div class="s">${p.tipo}${p.detalhe ? ' · ' + p.detalhe : ''} · tutor: ${p.animal.tutor}</div>
+      <span class="tag ${cls}">${p.d < 0 ? 'atrasado ' + (-p.d) + ' dia(s)' : p.d === 0 ? 'vence hoje' : 'vence em ' + p.d + ' dia(s)'} · ${fmt(p.proxima)}</span>
+      <div class="acoes">
+        <a class="b zap" style="text-decoration:none" href="${linkZap(p)}" target="_blank">Avisar no WhatsApp</a>
+        <button class="b ok" onclick="feito('${p.id}')">Registrar feito</button>
+      </div>
+    </div>`).join('') : '';
+  return `<div class="resumo">
+      <div class="card vermelho"><div class="num">${atras.length}</div><div class="s">atrasados</div></div>
+      <div class="card amarelo"><div class="num">${breve.length}</div><div class="s">próximos 7 dias</div></div>
+      <div class="card"><div class="num">${mes.length}</div><div class="s">até 30 dias</div></div>
+    </div>
+    ${ps.length ? bloco('Atrasados', atras, 'atrasado') + bloco('Próximos 7 dias', breve, 'breve') + bloco('Até 30 dias', mes, '') : '<div class="vazio">Nenhum vencimento. Registre um atendimento com a próxima data.</div>'}`;
+}
+function feito(idAt) {
+  const a = db.atendimentos.find(x => x.id === idAt);
+  pre = { animalId: a.animalId, tipo: a.tipo, detalhe: a.detalhe };
+  tela = 'atend'; render();
+}
+
+// ---------- animais ----------
+function telaAnimais() {
+  if (editando !== null) return formAnimal(editando);
+  const lista = [...db.animais].sort((a, b) => a.nome.localeCompare(b.nome));
+  return `<div class="topo"><h2>Animais (${lista.length})</h2><button class="b ok" onclick="editando={};render()">+ Novo</button></div>
+    ${lista.length ? lista.map(a => `
+      <div class="card" onclick="editando=db.animais.find(x=>x.id==='${a.id}');render()">
+        <div class="t">${a.nome} <span style="font-weight:400;color:var(--cinza)">(${a.especie}${a.raca ? ', ' + a.raca : ''})</span></div>
+        <div class="s">Tutor: ${a.tutor} · ${a.telefone}</div>
+        ${historico(a.id)}
+      </div>`).join('') : '<div class="vazio">Nenhum animal cadastrado ainda.</div>'}`;
+}
+function historico(animalId) {
+  const h = db.atendimentos.filter(x => x.animalId === animalId).sort((x, y) => y.data.localeCompare(x.data)).slice(0, 3);
+  return h.length ? `<div class="s" style="margin-top:6px">${h.map(x => `${fmt(x.data)} ${x.tipo}${x.detalhe ? ' (' + x.detalhe + ')' : ''}${x.proxima ? ' → próx. ' + fmt(x.proxima) : ''}`).join('<br>')}</div>` : '';
+}
+function formAnimal(a) {
+  const v = (k) => a[k] || '';
+  return `<h2>${a.id ? 'Editar animal' : 'Novo animal'}</h2>
+    <label>Nome do animal</label><input id="f_nome" value="${v('nome')}">
+    <div class="linha"><div><label>Espécie</label><input id="f_especie" value="${v('especie')}" placeholder="Cão, Gato..."></div>
+    <div><label>Raça</label><input id="f_raca" value="${v('raca')}"></div></div>
+    <label>Nome do tutor</label><input id="f_tutor" value="${v('tutor')}">
+    <label>WhatsApp do tutor (DDD + número)</label><input id="f_tel" value="${v('telefone')}" inputmode="tel" placeholder="43999990000">
+    <label>Observações</label><textarea id="f_obs" rows="2">${v('obs')}</textarea>
+    <button class="b principal" onclick="salvarAnimal('${a.id || ''}')">Salvar</button>
+    <div class="acoes"><button class="b leve" onclick="editando=null;render()">Cancelar</button>
+    ${a.id ? `<button class="b leve" style="color:var(--vermelho)" onclick="excluirAnimal('${a.id}')">Excluir</button>` : ''}</div>`;
+}
+function salvarAnimal(aid) {
+  const g = (i) => document.getElementById(i).value.trim();
+  if (!g('f_nome') || !g('f_tutor')) return alert('Preencha o nome do animal e do tutor.');
+  const dados = { nome: g('f_nome'), especie: g('f_especie'), raca: g('f_raca'), tutor: g('f_tutor'), telefone: g('f_tel'), obs: g('f_obs') };
+  if (aid) Object.assign(db.animais.find(x => x.id === aid), dados); else db.animais.push({ id: id(), ...dados });
+  salvar(); editando = null; render();
+}
+function excluirAnimal(aid) {
+  if (!confirm('Excluir este animal e seu histórico?')) return;
+  db.animais = db.animais.filter(x => x.id !== aid); db.atendimentos = db.atendimentos.filter(x => x.animalId !== aid);
+  salvar(); editando = null; render();
+}
+
+// ---------- atendimento ----------
+function telaAtend() {
+  if (!db.animais.length) return '<div class="vazio">Cadastre um animal primeiro.</div>';
+  const op = db.animais.map(a => `<option value="${a.id}" ${pre.animalId === a.id ? 'selected' : ''}>${a.nome} (${a.tutor})</option>`).join('');
+  return `<h2>Registrar atendimento</h2>
+    <label>Animal</label><select id="t_animal">${op}</select>
+    <div class="linha"><div><label>Data</label><input id="t_data" type="date" value="${hoje()}"></div>
+    <div><label>Tipo</label><select id="t_tipo" onchange="sugerir()">${TIPOS.map(t => `<option ${pre.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+    <label>Detalhe (ex.: V10, antirrábica)</label><input id="t_detalhe" value="${pre.detalhe || ''}">
+    <label>Próxima data (dose, reforço ou retorno)</label><input id="t_proxima" type="date">
+    <div class="s" style="color:var(--cinza);font-size:13px;margin-top:4px">Deixe em branco se não houver próxima etapa.</div>
+    <label>Observações</label><textarea id="t_obs" rows="2"></textarea>
+    <button class="b principal" onclick="salvarAtend()">Salvar atendimento</button>`;
+}
+function sugerir() {
+  const t = document.getElementById('t_tipo').value, n = INTERVALO[t];
+  if (!n) return;
+  const d = new Date(document.getElementById('t_data').value + 'T00:00'); d.setDate(d.getDate() + n);
+  document.getElementById('t_proxima').value = d.toISOString().slice(0, 10);
+}
+function salvarAtend() {
+  const g = (i) => document.getElementById(i).value;
+  const at = { id: id(), animalId: g('t_animal'), data: g('t_data'), tipo: g('t_tipo'), detalhe: g('t_detalhe').trim(), proxima: g('t_proxima'), obs: g('t_obs').trim() };
+  // o registro novo "fecha" a pendência anterior do mesmo animal e tipo
+  db.atendimentos.filter(x => x.animalId === at.animalId && x.tipo === at.tipo).forEach(x => x.feito = true);
+  db.atendimentos.push(at); salvar(); pre = {}; tela = 'venc'; render();
+}
+
+// ---------- mais ----------
+function telaMais() {
+  return `<h2>Backup e ajuda</h2>
+    <div class="card"><div class="t">Exportar dados</div><div class="s">Gera um arquivo com todos os animais e atendimentos. Guarde no Google Drive ou mande para você mesma no WhatsApp.</div>
+      <div class="acoes"><button class="b ok" onclick="exportar()">Baixar backup</button></div></div>
+    <div class="card"><div class="t">Importar dados</div><div class="s">Restaura um backup (por exemplo, ao trocar de celular).</div>
+      <div class="acoes"><input type="file" accept=".json" onchange="importar(this)"></div></div>
+    <div class="card"><div class="t">Como usar</div><div class="s">1. Cadastre o animal e o WhatsApp do tutor.<br>2. A cada atendimento, registre o tipo e a próxima data.<br>3. Na aba Vencimentos, toque em "Avisar no WhatsApp": a mensagem já vai pronta.<br>4. Quando o tutor vier, toque em "Registrar feito".</div></div>
+    <div class="rodape">LembraVet · protótipo do Projeto de Extensão (ADS) · ${db.animais.length} animais, ${db.atendimentos.length} atendimentos</div>`;
+}
+function exportar() {
+  const a = document.createElement('a');
+  a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(db, null, 1));
+  a.download = 'lembravet-backup-' + hoje() + '.json'; a.click();
+}
+function importar(inp) {
+  const f = inp.files[0]; if (!f) return;
+  f.text().then(t => { db = JSON.parse(t); salvar(); alert('Backup restaurado.'); tela = 'venc'; render(); }).catch(() => alert('Arquivo inválido.'));
+}
+render();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
