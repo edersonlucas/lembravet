@@ -91,7 +91,10 @@ const TIPOS = {
 const INTERVALOS = [0, 7, 15, 21, 30, 60, 90, 180, 365];
 const rotuloInt = (n) => n === 0 ? 'Sem próxima etapa' : n === 365 ? '1 ano' : n === 180 ? '6 meses' : n === 90 ? '3 meses' : n === 60 ? '2 meses' : n === 30 ? '1 mês' : n + ' dias';
 const emoji = (a) => /gat/i.test(a.especie || '') ? '🐱' : /c[aã]o|cadela|cachorr/i.test(a.especie || '') ? '🐶' : '🐾';
-const pron = (a) => /^f[êe]mea$/i.test(a.sexo || '') || /cadela|gata/i.test(a.especie || '') ? 'dela' : 'dele';
+const fem = (a) => /^f[êe]mea$/i.test(a.sexo || '') || /cadela|gata/i.test(a.especie || '');
+const pron = (a) => fem(a) ? 'dela' : 'dele';
+const do_ = (a) => fem(a) ? 'da' : 'do';   // "veterinária da Luna", "veterinária do Thor"
+const pro = (a) => fem(a) ? 'pra' : 'pro';
 
 // dados de demonstração (para telas de exemplo): abrir com ?demo=1
 const params = new URLSearchParams(location.search);
@@ -128,12 +131,12 @@ function msgLembrete(p) {
   const a = p.animal, nome = a.tutor.split(' ')[0];
   const oque = { 'Vacina': 'a vacina' + (p.detalhe ? ' ' + p.detalhe : ''), 'Vermífugo': 'o vermífugo', 'Antipulgas': 'o antipulgas', 'Retorno': 'o retorno', 'Consulta': 'a consulta', 'Exame': 'o exame', 'Procedimento': 'o procedimento' }[p.tipo] || p.tipo.toLowerCase();
   const quando = p.d < 0 ? `venceu dia ${fmt(p.proxima)}` : p.d === 0 ? 'vence hoje' : `vence dia ${fmt(p.proxima)}`;
-  return `Oi, ${nome}! Tudo bem? ${quem()} do ${a.nome} ${emoji(a)} Passando pra lembrar que ${oque} ${pron(a)} ${quando}. Quer que eu já deixe um horário reservado pra essa semana? Pode me chamar por aqui!`;
+  return `Oi, ${nome}! Tudo bem? ${quem()} ${do_(a)} ${a.nome} ${emoji(a)} Passando pra lembrar que ${oque} ${pron(a)} ${quando}. Quer que eu já deixe um horário reservado pra essa semana? Pode me chamar por aqui!`;
 }
 function msgConfirmacao(h) {
   const a = animal(h.animalId), dd = dias(h.data);
   const quando = dd === 0 ? 'hoje' : dd === 1 ? 'amanhã' : 'dia ' + fmt(h.data);
-  return `Oi! Confirmando nosso atendimento ${quando} às ${h.hora} pro ${a.nome} ${emoji(a)} Tudo certo?`;
+  return `Oi! Confirmando nosso atendimento ${quando} às ${h.hora} ${pro(a)} ${a.nome} ${emoji(a)} Tudo certo?`;
 }
 const zap = (tel, msg) => 'https://wa.me/55' + String(tel).replace(/\D/g, '') + '?text=' + encodeURIComponent(msg);
 
@@ -292,7 +295,7 @@ function telaMais() {
     <div class="card"><div class="t">Importar dados</div><div class="s">Restaura um backup (por exemplo, ao trocar de celular).</div>
       <div class="acoes"><input type="file" accept=".json" onchange="importar(this)"></div></div>
     <div class="card"><div class="t">Como usar</div><div class="s">1. Cadastre o animal e o WhatsApp do tutor.<br>2. A cada atendimento, registre o tipo e a próxima etapa (o intervalo é sugerido, mas você escolhe).<br>3. Na aba Vencimentos, toque em "Avisar no WhatsApp": a mensagem já vai pronta.<br>4. Marque horários e confirme com o tutor no dia anterior.<br>5. Quando o tutor vier, toque em "Registrar feito".</div></div>
-    <div class="rodape">LembraVet v2 · protótipo do Projeto de Extensão (ADS) · ${db.animais.length} animais, ${db.atendimentos.length} atendimentos</div>`;
+    <div class="rodape">LembraVet v2.1 · protótipo do Projeto de Extensão (ADS) · ${db.animais.length} animais, ${db.atendimentos.length} atendimentos</div>`;
 }
 function salvarConfig() {
   db.config.nome = document.getElementById('c_nome').value.trim(); db.config.antecedencia = +document.getElementById('c_ant').value; salvar(); alert('Salvo.'); render();
